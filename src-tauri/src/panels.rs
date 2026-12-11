@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Runtime, WebviewWindow};
 
 /// True once the windows were converted to panels (macOS).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "macos")]
@@ -40,6 +41,7 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 
 /// Are the floating windows macOS panels? (Then Text Flick never becomes the
 /// active app when they show, and there is no focus to hand back.)
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn active() -> bool {
     ACTIVE.load(Ordering::SeqCst)
 }

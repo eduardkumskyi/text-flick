@@ -75,6 +75,25 @@ jobs:
             echo "No signing secrets: building unsigned"
           fi
 
+      # A self-signed certificate must be trusted on the build machine, otherwise the
+      # build can't find it as a signing identity. (Not needed for an Apple Developer ID.)
+      - name: Trust self-signed certificate (macOS)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ] && [ -z "$APPLE_ID" ]; then
+            P12="$RUNNER_TEMP/cert.p12"; PEM="$RUNNER_TEMP/cert.pem"
+            echo "$APPLE_CERTIFICATE" | base64 --decode > "$P12"
+            openssl pkcs12 -in "$P12" -clcerts -nokeys -passin env:APPLE_CERTIFICATE_PASSWORD -out "$PEM" -legacy 2>/dev/null \
+              || openssl pkcs12 -in "$P12" -clcerts -nokeys -passin env:APPLE_CERTIFICATE_PASSWORD -out "$PEM"
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$PEM"
+            rm -f "$P12" "$PEM"
+            echo "Self-signed certificate trusted for code signing"
+          fi
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -91,7 +110,7 @@ jobs:
             | Windows | `Text.Flick_*_x64-setup.exe` |
             | Linux | `.AppImage`, `.deb` or `.rpm` |
 
-            ## First launch (the app isn't code-signed)
+            ## First launch (the app isn't signed by Apple or Microsoft)
 
             - **macOS:** open the `.dmg`, drag Text Flick to Applications. The first time, right-click the app → **Open** → **Open**.
               If macOS says it's "damaged", run `xattr -dr com.apple.quarantine "/Applications/Text Flick.app"` in Terminal.
