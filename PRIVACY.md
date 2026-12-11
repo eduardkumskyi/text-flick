@@ -30,7 +30,8 @@ local provider such as Ollama or LM Studio.
 | Settings (provider URL, model, shortcuts, preferences) | `settings.json` in the app's config folder |
 | Error log (no text content) | The app's log folder |
 
-The selected text and the AI's answers are **not** stored.
+The selected text and the AI's answers are **not** stored. To draw the highlight, the app asks macOS
+only for the on-screen position of your selection, never its contents.
 
 Delete everything by removing the app, its config folder (`app.textflick`) and the
 "app.textflick" keychain entry, or press **Remove** next to the API key in Settings.

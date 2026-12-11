@@ -1,6 +1,6 @@
 [package]
 name = "text-flick"
-version = "0.2.0"
+version = "0.3.0"
 description = "Text Flick: select text, press a shortcut, get better wording"
 edition = "2021"
 license = "MIT"
@@ -34,4 +34,7 @@ url = "2"
 tauri-plugin-opener = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
 macos-accessibility-client = "0.0.2"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWindow", "NSResponder"] }
+tauri-nspanel = "2.1"

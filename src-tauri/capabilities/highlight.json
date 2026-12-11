@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "highlight",
+  "description": "Shimmer/badge overlay over the selected text: only receives events.",
+  "windows": ["highlight"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "allow-get-info"]
+}

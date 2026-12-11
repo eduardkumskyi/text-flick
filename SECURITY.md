@@ -36,8 +36,11 @@ the result back. Main protections:
 
 ### Permissions the app needs
 
-- **macOS Accessibility**: to press ⌘C / ⌘V for you. Text Flick never reads the screen or other
-  apps' content beyond the text you select and copy with a shortcut.
+- **macOS Accessibility**: to press ⌘C / ⌘V for you, and to ask where the selected text is on
+  screen (only its position and size, to draw the highlight). For Chromium/Electron apps such as
+  Slack it turns on their standard accessibility mode (`AXManualAccessibility`) so they report
+  that position. Text Flick never reads the screen or other apps' content beyond the text you
+  select and copy with a shortcut.
 - **Notifications**: to show errors.
 - **Network**: only to your configured AI provider.
 

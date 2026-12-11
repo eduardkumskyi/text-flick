@@ -35,6 +35,8 @@ async function render() {
     row.onclick = () => invoke("run_mode_now", { modeId: row.dataset.id });
   }
   await fitWindow(320);
+  // Don't start with a focus ring on the switch when the panel opens.
+  document.activeElement?.blur();
 }
 
 $("enabled").onchange = (e) => invoke("set_paused", { paused: !e.target.checked });

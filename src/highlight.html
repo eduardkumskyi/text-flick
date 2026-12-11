@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en" class="floating">
+<head>
+  <meta charset="utf-8" />
+  <title>Text Flick Highlight</title>
+  <link rel="stylesheet" href="base.css" />
+  <style>
+    /* Transparent, click-through overlay drawn over the selected text. */
+    html, body { background: transparent !important; overflow: hidden; width: 100%; height: 100%; }
+    #stage { position: absolute; inset: 0; transition: opacity .25s ease; }
+    #stage.fade { opacity: 0; }
+
+    /* The shimmer box sits exactly over the selection. */
+    #box { position: absolute; left: 0; top: 0; border-radius: 5px; }
+    #box.working {
+      background: linear-gradient(100deg,
+        rgba(255, 160, 60, .10) 0%, rgba(255, 207, 74, .55) 42%,
+        rgba(255, 122, 26, .25) 58%, rgba(255, 160, 60, .10) 100%);
+      background-size: 240% 100%;
+      animation: sweep 1.05s linear infinite;
+      box-shadow: 0 0 0 1px rgba(255, 150, 40, .35);
+    }
+    @keyframes sweep { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+    #box.fixed { background: rgba(52, 199, 89, .28); box-shadow: 0 0 0 1px rgba(52, 199, 89, .55); animation: flash .5s ease-out; }
+    #box.same { background: rgba(142, 142, 147, .18); box-shadow: 0 0 0 1px rgba(142, 142, 147, .4); }
+    #box.error { background: rgba(255, 59, 48, .16); box-shadow: 0 0 0 1px rgba(255, 59, 48, .5); }
+    @keyframes flash { from { background: rgba(52, 199, 89, .55); } }
+
+    /* Badge: next to the selection, or (fallback) next to the mouse. */
+    #badge {
+      position: absolute; display: flex; align-items: center; gap: 6px; max-width: 260px;
+      padding: 4px 10px 4px 7px; border-radius: 999px; white-space: nowrap;
+      font: 600 12px/1.3 var(--font); color: #fff; background: #34c759;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+      opacity: 0; transform: scale(.6); transform-origin: left center;
+      transition: opacity .18s, transform .3s cubic-bezier(.2, .9, .3, 1.5);
+    }
+    #badge.show { opacity: 1; transform: none; }
+    #badge.same { background: #8e8e93; }
+    #badge.error { background: #ff3b30; white-space: normal; border-radius: 10px; }
+    #badge.working {
+      color: #1d1d1f; font-weight: 500;
+      background: linear-gradient(100deg, #fff4e0 0%, #ffd27a 42%, #ffb35c 58%, #fff4e0 100%);
+      background-size: 240% 100%; animation: sweep 1.05s linear infinite;
+    }
+    #badge span { overflow: hidden; text-overflow: ellipsis; }
+    .spin { width: 11px; height: 11px; flex: none; border-radius: 50%; border: 2px solid rgba(0, 0, 0, .12); border-top-color: #ff7a1a; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="stage"><div id="box"></div><div id="badge"></div></div>
+  <script src="common.js"></script>
+  <script src="highlight.js"></script>
+</body>
+</html>

@@ -1,11 +1,12 @@
 {
   "name": "text-flick",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "build:signed": "APPLE_SIGNING_IDENTITY=\"Text Flick Self-Signed\" tauri build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

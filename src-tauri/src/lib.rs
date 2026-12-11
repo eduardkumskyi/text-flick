@@ -1,12 +1,14 @@
 mod keys;
 mod llm;
+mod panels;
 mod secrets;
+mod selection;
 mod settings;
 mod update;
 
 use serde::Serialize;
 use settings::{Mode, Settings};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -26,6 +28,10 @@ pub const OPEN_HOTKEY: &str = "Control+Shift+0";
 const OPEN_ID: &str = "__open__";
 
 struct AppState {
+    /// Bumped on every highlight change, so an old "fade out" timer can't hide a newer one.
+    highlight_gen: AtomicU64,
+    /// Current highlight geometry: (mode, width, height).
+    highlight_mode: Mutex<(String, f64, f64)>,
     settings: Mutex<Settings>,
     /// Registered hotkey → mode id.
     shortcuts: Mutex<Vec<(Shortcut, String)>>,
@@ -64,7 +70,8 @@ async fn run_mode(app: AppHandle, mode_id: String) {
     set_busy_ui(&app, false);
     state.busy.store(false, Ordering::SeqCst);
     if let Err(e) = result {
-        notify(&app, &e);
+        log::warn!("[{mode_id}] {e}");
+        highlight_finish(&app, "error", "", "", &e);
     }
 }
 
@@ -92,23 +99,44 @@ async fn amend_selection(app: &AppHandle, mode_id: &str) -> Result<(), String> {
     }
 
     // 1. Remember the clipboard, then copy the selection.
+    // Where the selected text is (for the shimmer); None → badge next to the mouse.
+    let rect = selection::bounds();
     let saved = keys::clip_get();
     keys::clip_clear();
-    sleep(Duration::from_millis(150)).await; // let the user release the hotkey
-    keys::send(app, keys::Action::Copy).await?;
+    let waited = keys::wait_modifiers_released().await;
+    log::info!("[{mode_id}] keys released after {} ms", waited.as_millis());
 
+    // Copy. Electron apps (Slack, Discord…) can be slow to fill the clipboard, so wait
+    // up to ~1.5 s and press ⌘C / Ctrl+C a second time if nothing arrived.
+    let started = std::time::Instant::now();
     let mut selected = None;
-    for _ in 0..20 {
-        sleep(Duration::from_millis(40)).await;
-        if let Some(t) = keys::clip_get().filter(|t| !t.trim().is_empty()) {
-            selected = Some(t);
+    for attempt in 1..=2 {
+        keys::send(app, keys::Action::Copy).await?;
+        for _ in 0..15 {
+            sleep(Duration::from_millis(50)).await;
+            if let Some(t) = keys::clip_get().filter(|t| !t.trim().is_empty()) {
+                selected = Some(t);
+                break;
+            }
+        }
+        if selected.is_some() {
             break;
         }
+        log::info!("[{mode_id}] copy attempt {attempt}: clipboard still empty");
     }
     let Some(selected) = selected else {
         restore(saved);
-        return Err("No text selected.".into());
+        return Err("No text selected (the app didn't copy anything).".into());
     };
+    log::info!(
+        "[{mode_id}] copied {} chars in {} ms (selection position {})",
+        selected.chars().count(),
+        started.elapsed().as_millis(),
+        if rect.is_some() { "known" } else { "unknown" }
+    );
+    if !settings.preview {
+        highlight_start(app, rect);
+    }
 
     // 2. Ask the model (with or without the preview card).
     let (lead, core, trail) = split_whitespace(&selected);
@@ -130,17 +158,30 @@ async fn amend_selection(app: &AppHandle, mode_id: &str) -> Result<(), String> {
         Ok(Some(fixed)) if fixed != core => {
             let replacement = format!("{lead}{fixed}{trail}");
             keys::clip_set_transient(&replacement)?;
-            sleep(Duration::from_millis(50)).await;
+            keys::wait_modifiers_released().await;
             let pasted = keys::send(app, keys::Action::Paste).await;
-            sleep(Duration::from_millis(400)).await; // let the target app read it
-                                                     // Don't overwrite something the user copied in the meantime.
-            if keys::clip_get().as_deref() == Some(replacement.as_str()) {
+            log::info!("[{mode_id}] pasted {} chars", replacement.chars().count());
+            highlight_finish(app, "fixed", core, &fixed, "");
+            // Electron apps (Slack…) read the clipboard asynchronously, sometimes well
+            // after ⌘V — especially with rich content like link cards. Restoring too early
+            // makes them paste the old (or empty) clipboard and wipe the selection.
+            sleep(Duration::from_millis(1500)).await;
+            // Don't overwrite something the user copied in the meantime, and if the
+            // clipboard was empty before, leave the result there instead of clearing it.
+            if saved.is_some() && keys::clip_get().as_deref() == Some(replacement.as_str()) {
                 restore(saved);
             }
             pasted
         }
-        Ok(_) => {
+        Ok(Some(_)) => {
             restore(saved);
+            log::info!("[{mode_id}] no changes needed");
+            highlight_finish(app, "same", core, core, "");
+            Ok(())
+        }
+        Ok(None) => {
+            restore(saved);
+            highlight_hide(app);
             Ok(())
         }
         Err(e) => {
@@ -216,8 +257,11 @@ async fn return_focus(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("preview") {
         let _ = w.hide();
     }
+    // With macOS panels the original app never lost activation; otherwise hand it back.
     #[cfg(target_os = "macos")]
-    let _ = app.hide();
+    if !panels::active() {
+        let _ = app.hide();
+    }
     sleep(Duration::from_millis(180)).await;
 }
 
@@ -269,16 +313,16 @@ fn show_preview(app: &AppHandle) {
         }
     }
     *app.state::<AppState>().preview_shown_at.lock().unwrap() = Some(Instant::now());
-    bring_app_forward(app);
-    let _ = w.show();
-    let _ = w.set_focus();
+    panels::show(app, &w);
+    close_on_outside_click(app, "preview", |app| cancel_preview_on_blur(app, false));
 }
 
 fn toggle_popover(app: &AppHandle) {
     let Some(w) = app.get_webview_window("popover") else {
         return;
     };
-    if w.is_visible().unwrap_or(false) {
+    let visible = w.is_visible().unwrap_or(false);
+    if visible {
         let _ = w.hide();
         return;
     }
@@ -309,11 +353,83 @@ fn toggle_popover(app: &AppHandle) {
         };
         let _ = w.as_ref().window().move_window(fallback);
     }
+    keep_on_screen(app, &w);
     let _ = w.emit("popover-opened", ());
     *app.state::<AppState>().popover_shown_at.lock().unwrap() = Some(Instant::now());
-    bring_app_forward(app);
-    let _ = w.show();
-    let _ = w.set_focus();
+    panels::show(app, &w);
+    close_on_outside_click(app, "popover", |app| hide_popover_on_blur(app, false));
+}
+
+/// Keep a floating window fully on its screen and below the menu bar / notch
+/// (in full-screen apps the menu bar is hidden and the tray position is unreliable).
+fn keep_on_screen(app: &AppHandle, w: &WebviewWindow) {
+    let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) else {
+        log::warn!("keep_on_screen: window has no position yet");
+        return;
+    };
+    let cur = app.cursor_position().ok();
+    let (px, py) = cur
+        .map(|c| (c.x, c.y))
+        .unwrap_or((pos.x as f64, pos.y as f64));
+    // The screen under the mouse; fall back to the window's own screen, then the main one.
+    let mon = app
+        .monitor_from_point(px, py)
+        .ok()
+        .flatten()
+        .or_else(|| w.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    let Some(mon) = mon else {
+        log::warn!("keep_on_screen: no monitor found");
+        return;
+    };
+    let scale = mon.scale_factor();
+    let (mx, my) = (mon.position().x, mon.position().y);
+    let (mw, mh) = (mon.size().width as i32, mon.size().height as i32);
+    let margin = (8.0 * scale) as i32;
+    let top = my + (40.0 * scale) as i32; // menu bar + notch height
+    let x = pos
+        .x
+        .clamp(mx + margin, mx + mw - size.width as i32 - margin);
+    let y = pos.y.clamp(top, my + mh - size.height as i32 - margin);
+    log::info!("keep_on_screen: pos=({},{}) size={}x{} mon=({mx},{my} {mw}x{mh}) scale={scale} -> ({x},{y})", pos.x, pos.y, size.width, size.height);
+    if (x, y) != (pos.x, pos.y) {
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+/// While a floating window is open, close it when the user clicks outside it.
+/// Needed because over full-screen apps macOS doesn't always report the focus change.
+fn close_on_outside_click(app: &AppHandle, label: &'static str, on_outside: fn(&AppHandle)) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Ignore the click/keys that opened it.
+        sleep(Duration::from_millis(300)).await;
+        loop {
+            sleep(Duration::from_millis(60)).await;
+            let Some(w) = app.get_webview_window(label) else {
+                return;
+            };
+            if !w.is_visible().unwrap_or(false) {
+                return;
+            }
+            if !keys::mouse_down() {
+                continue;
+            }
+            let (Ok(pos), Ok(size), Ok(cur)) =
+                (w.outer_position(), w.outer_size(), app.cursor_position())
+            else {
+                continue;
+            };
+            let inside = cur.x >= pos.x as f64
+                && cur.y >= pos.y as f64
+                && cur.x <= (pos.x + size.width as i32) as f64
+                && cur.y <= (pos.y + size.height as i32) as f64;
+            if !inside {
+                on_outside(&app);
+                return;
+            }
+        }
+    });
 }
 
 #[tauri::command]
@@ -327,6 +443,41 @@ fn open_settings(app: AppHandle) {
         let _ = w.unminimize();
         let _ = w.set_focus();
     }
+}
+
+/// The popover lost keyboard focus. `guard_early`: without macOS panels, macOS may
+/// move focus back to the previous app right after a shortcut opened the window;
+/// that isn't the user clicking away, so ignore it for a moment.
+fn hide_popover_on_blur(app: &AppHandle, guard_early: bool) {
+    let state = app.state::<AppState>();
+    let just_opened = state
+        .popover_shown_at
+        .lock()
+        .unwrap()
+        .is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+    // Only a real click elsewhere closes it; other focus changes (the active app
+    // re-taking keyboard focus, ⌘Tab…) keep it open. Esc or the shortcut close it too.
+    if !keys::lost_focus_by_click() || (guard_early && just_opened) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window("popover") {
+        let _ = w.hide();
+    }
+    *state.popover_hidden_at.lock().unwrap() = Some(Instant::now());
+}
+
+/// The preview card lost keyboard focus: treat as Cancel (see hide_popover_on_blur).
+fn cancel_preview_on_blur(app: &AppHandle, guard_early: bool) {
+    let just_opened = app
+        .state::<AppState>()
+        .preview_shown_at
+        .lock()
+        .unwrap()
+        .is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
+    if !keys::lost_focus_by_click() || (guard_early && just_opened) {
+        return;
+    }
+    decide(app, "cancel");
 }
 
 /// Native glass look: vibrancy on macOS, acrylic on Windows. Linux uses CSS only.
@@ -354,6 +505,148 @@ fn apply_glass(w: &WebviewWindow) {
 }
 
 // ---------- misc helpers ----------
+
+// ---------- highlight overlay (shimmer over the selection + result badge) ----------
+
+#[derive(Serialize, Clone)]
+struct HighlightPayload {
+    state: String,
+    /// "text": drawn over the selection; "cursor": badge next to the mouse.
+    mode: String,
+    w: f64,
+    h: f64,
+    original: String,
+    fixed: String,
+    message: String,
+}
+
+const BADGE_WIDTH: f64 = 270.0;
+
+/// Show the "working" shimmer over the selection (or a "Fixing…" badge at the mouse).
+fn highlight_start(app: &AppHandle, rect: Option<selection::Rect>) {
+    let Some(w) = app.get_webview_window("highlight") else {
+        return;
+    };
+    app.state::<AppState>()
+        .highlight_gen
+        .fetch_add(1, Ordering::SeqCst);
+    let pad = 3.0;
+    let (mode, x, y, rw, rh) = match rect {
+        Some((x, y, rw, rh)) => ("text", x - pad, y - pad, rw + 2.0 * pad, rh + 2.0 * pad),
+        None => {
+            let (cx, cy) = cursor_logical(app);
+            ("cursor", cx + 14.0, cy + 18.0, 0.0, 0.0)
+        }
+    };
+    let (ww, wh) = if mode == "text" {
+        (rw + BADGE_WIDTH + 12.0, rh.max(30.0))
+    } else {
+        (BADGE_WIDTH, 60.0)
+    };
+    let _ = w.set_size(tauri::LogicalSize::new(ww, wh));
+    let _ = w.set_position(tauri::LogicalPosition::new(x, y));
+    let _ = app.emit_to(
+        "highlight",
+        "highlight",
+        HighlightPayload {
+            state: "working".into(),
+            mode: mode.into(),
+            w: rw,
+            h: rh,
+            original: String::new(),
+            fixed: String::new(),
+            message: String::new(),
+        },
+    );
+    *app.state::<AppState>().highlight_mode.lock().unwrap() = (mode.to_string(), rw, rh);
+    panels::show_passive(app, &w);
+}
+
+/// Show the result ("fixed" / "same" / "error"), then fade out.
+fn highlight_finish(app: &AppHandle, state: &str, original: &str, fixed: &str, message: &str) {
+    let Some(w) = app.get_webview_window("highlight") else {
+        return;
+    };
+    if !w.is_visible().unwrap_or(false) {
+        highlight_start(app, None); // e.g. an error before anything was copied
+    }
+    let (mode, rw, rh) = app
+        .state::<AppState>()
+        .highlight_mode
+        .lock()
+        .unwrap()
+        .clone();
+    let _ = app.emit_to(
+        "highlight",
+        "highlight",
+        HighlightPayload {
+            state: state.into(),
+            mode,
+            w: rw,
+            h: rh,
+            original: original.into(),
+            fixed: fixed.into(),
+            message: message.into(),
+        },
+    );
+    let gen = app
+        .state::<AppState>()
+        .highlight_gen
+        .fetch_add(1, Ordering::SeqCst)
+        + 1;
+    let app = app.clone();
+    let linger = if state == "error" { 4000 } else { 1600 };
+    tauri::async_runtime::spawn(async move {
+        sleep(Duration::from_millis(linger)).await;
+        let current = || app.state::<AppState>().highlight_gen.load(Ordering::SeqCst) == gen;
+        if !current() {
+            return;
+        }
+        let _ = app.emit_to("highlight", "highlight", fade_payload());
+        sleep(Duration::from_millis(280)).await;
+        if current() {
+            if let Some(w) = app.get_webview_window("highlight") {
+                let _ = w.hide();
+            }
+        }
+    });
+}
+
+fn fade_payload() -> HighlightPayload {
+    HighlightPayload {
+        state: "fade".into(),
+        mode: String::new(),
+        w: 0.0,
+        h: 0.0,
+        original: String::new(),
+        fixed: String::new(),
+        message: String::new(),
+    }
+}
+
+fn highlight_hide(app: &AppHandle) {
+    app.state::<AppState>()
+        .highlight_gen
+        .fetch_add(1, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("highlight") {
+        let _ = w.hide();
+    }
+}
+
+/// Mouse position in logical points (what window positions use).
+fn cursor_logical(app: &AppHandle) -> (f64, f64) {
+    let Ok(c) = app.cursor_position() else {
+        return (200.0, 200.0);
+    };
+    let scale = app
+        .monitor_from_point(c.x, c.y)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten())
+        .map(|m| m.scale_factor())
+        .unwrap_or(1.0);
+    (c.x / scale, c.y / scale)
+}
 
 /// macOS: may we simulate key presses? (Other systems don't need a permission.)
 fn accessibility_granted() -> bool {
@@ -598,6 +891,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_positioner::init())
+        .plugin(panels::plugin())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -657,6 +951,8 @@ pub fn run() {
                 popover_hidden_at: Mutex::new(None),
                 popover_shown_at: Mutex::new(None),
                 preview_shown_at: Mutex::new(None),
+                highlight_gen: AtomicU64::new(0),
+                highlight_mode: Mutex::new(("cursor".into(), 0.0, 0.0)),
             });
 
             // Right-click menu (on Linux the only menu, since trays there have no click events).
@@ -720,47 +1016,37 @@ pub fn run() {
                 notify(&handle, &e);
             }
 
-            // Popover: glass look, hides when it loses focus.
+            // Popover and preview: glass look; on macOS they become panels that also
+            // show over full-screen apps. Clicking elsewhere closes / cancels them.
             if let Some(w) = app.get_webview_window("popover") {
                 apply_glass(&w);
-                let (w2, h2) = (w.clone(), handle.clone());
-                // Close when the user clicks elsewhere. macOS 14+ hands focus back to the
-                // previous app shortly after a shortcut opens the panel; that early loss of
-                // focus is not the user clicking away, so ignore it.
-                w.on_window_event(move |e| {
-                    if let WindowEvent::Focused(false) = e {
-                        let state = h2.state::<AppState>();
-                        let just_opened = state
-                            .popover_shown_at
-                            .lock()
-                            .unwrap()
-                            .is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
-                        if !just_opened {
-                            let _ = w2.hide();
-                            *state.popover_hidden_at.lock().unwrap() = Some(Instant::now());
+                let h2 = handle.clone();
+                if !panels::setup(&w, move || hide_popover_on_blur(&h2, false)) {
+                    let h3 = handle.clone();
+                    w.on_window_event(move |e| {
+                        if let WindowEvent::Focused(false) = e {
+                            hide_popover_on_blur(&h3, true);
                         }
-                    }
-                });
+                    });
+                }
             }
-
-            // Preview card: glass look, clicking elsewhere cancels.
             if let Some(w) = app.get_webview_window("preview") {
                 apply_glass(&w);
                 let h2 = handle.clone();
-                w.on_window_event(move |e| {
-                    if let WindowEvent::Focused(false) = e {
-                        // Same early focus hand-back as the popover: don't treat it as "cancel".
-                        let just_opened = h2
-                            .state::<AppState>()
-                            .preview_shown_at
-                            .lock()
-                            .unwrap()
-                            .is_some_and(|t| t.elapsed() < Duration::from_millis(1500));
-                        if !just_opened {
-                            decide(&h2, "cancel");
+                if !panels::setup(&w, move || cancel_preview_on_blur(&h2, false)) {
+                    let h3 = handle.clone();
+                    w.on_window_event(move |e| {
+                        if let WindowEvent::Focused(false) = e {
+                            cancel_preview_on_blur(&h3, true);
                         }
-                    }
-                });
+                    });
+                }
+            }
+
+            // Highlight overlay: click-through, never focused, shows over full-screen apps.
+            if let Some(w) = app.get_webview_window("highlight") {
+                let _ = w.set_ignore_cursor_events(true);
+                panels::setup(&w, || {});
             }
 
             // Settings: closing just hides it.

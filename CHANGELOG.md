@@ -3,6 +3,30 @@
 All notable changes to this project are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] - 2026-12-11
+
+### Added
+- Shimmer over the selected text while it's being rewritten, then a badge next to it:
+  "✓ Fixed N words", "✓ Looks good" or the error. Falls back to a badge at the mouse
+  when an app doesn't report where the selection is. Replaces system notifications.
+
+### Fixed
+- macOS: the panel and preview card now appear over full-screen apps, open below the
+  menu bar/notch, and close when you click outside them.
+- macOS: the panel and preview no longer take focus away from the app you're typing in,
+  so the result is always pasted back into the right app.
+- Copying in Slack and other Electron apps: waits until the shortcut keys are released
+  (⌃⇧ + ⌘C was ignored), retries ⌘C once, and waits longer before restoring the clipboard.
+- Crash when showing the preview/highlight from a background thread.
+
+### Changed
+- macOS releases are signed with a stable certificate, so Accessibility and Keychain
+  permissions survive updates (first launch still shows "unidentified developer").
+
+### Known issues
+- Slack: replacing a whole message that contains a link card can leave only the link
+  (Slack's own paste behaviour). Select just the text, not the link card.
+
 ## [0.2.0] - 2026-12-11
 
 ### Security

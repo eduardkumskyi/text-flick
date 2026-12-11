@@ -41,14 +41,16 @@ text in place. Works in every app, with any OpenAI-compatible AI, including loca
 ## Features
 
 - **Works everywhere**: Slack, Mail, browsers, editors — anywhere you can select text.
-- **See before you replace**: corrections highlighted word by word. ↩ Replace · ⇥ Try again · esc Cancel.
-  Or turn the preview off for instant replacement.
+- **See it happen**: a light sweeps across your selected text while it's rewritten, then a small badge
+  says "✓ Fixed 3 words" or "✓ Looks good".
+- **Or preview first**: corrections highlighted word by word. ↩ Replace · ⇥ Try again · esc Cancel.
 - **Four modes built in**: fix grammar, make it natural, professional tone, translate to English.
   Add your own (e.g. "Translate to Spanish", "Make it shorter") with their own shortcuts and icons.
 - **Any AI**: OpenAI, Anthropic, OpenRouter, Groq, or **fully local** with Ollama / LM Studio.
 - **Your preferences, always**: e.g. "Use British English. Never change: Kubernetes."
 - **Private by design**: no account, no tracking, no servers. API key in the system keychain.
-- **Native and small**: menu-bar app with glass effect, light and dark mode, ~10 MB. Launch at login.
+- **Native and small**: menu-bar app with glass effect, light and dark mode, ~10 MB. Works over
+  full-screen apps. Launch at login.
 
 <p align="center">
   <img src="docs/screenshots/settings.png" width="460" alt="Settings window" />
@@ -66,7 +68,8 @@ Get the latest version from **[Releases](https://github.com/eduardkumskyi/text-f
 | Linux | `.AppImage`, `.deb` or `.rpm` |
 
 > [!NOTE]
-> Text Flick is free and isn't code-signed, so your system will warn you on first launch.
+> Text Flick is free and isn't signed by Apple or Microsoft, so your system warns you on first launch.
+> On macOS, permissions you grant are kept across updates.
 > - **macOS:** right-click the app → **Open** → **Open**. If it says the app is "damaged", run
 >   `xattr -dr com.apple.quarantine "/Applications/Text Flick.app"` in Terminal.
 > - **Windows:** on the SmartScreen dialog click **More info → Run anyway**.
@@ -164,6 +167,13 @@ macOS sometimes keeps keyboard focus in your app after a shortcut. Click the but
 </details>
 
 <details>
+<summary><b>Slack: replacing the whole message leaves only the link</b></summary>
+
+A Slack quirk: when the selection includes a link card, Slack's paste drops the text. Select
+just the text (not the link card) and press the shortcut again.
+</details>
+
+<details>
 <summary><b>Does it work on Wayland?</b></summary>
 
 Not yet: most Wayland compositors block global shortcuts and simulated key presses for all apps.
@@ -218,6 +228,8 @@ shortcut ─► save clipboard ─► press ⌘/Ctrl+C ─► read selection
 | `src-tauri/src/settings.rs` | Settings file, defaults, validation |
 | `src-tauri/src/secrets.rs` | API key in the system keychain |
 | `src-tauri/src/update.rs` | Check for Updates (GitHub Releases) |
+| `src-tauri/src/selection.rs` | Where the selected text is on screen (macOS Accessibility) |
+| `src-tauri/src/panels.rs` | macOS floating panels (work over full-screen apps) |
 | `src-tauri/capabilities/` | Which commands each window may call |
 </details>
 

@@ -52,6 +52,66 @@ fn press(action: Action) -> Result<(), String> {
     r
 }
 
+#[cfg(target_os = "macos")]
+mod mac_flags {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        /// Modifier keys currently held down on the physical keyboard.
+        pub fn CGEventSourceFlagsState(state_id: i32) -> u64;
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        /// Is this mouse button (0 = left, 1 = right) currently pressed?
+        pub fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
+    }
+    pub const HID_SYSTEM_STATE: i32 = 1;
+    // Shift | Control | Option | Command
+    pub const MODIFIERS: u64 = 0x0002_0000 | 0x0004_0000 | 0x0008_0000 | 0x0010_0000;
+}
+
+/// Did a window lose focus because the user clicked somewhere else?
+/// On macOS we check the mouse button, because macOS also moves focus on its own
+/// (e.g. back to a full-screen app after a shortcut), which must not close our panels.
+/// Elsewhere, assume yes.
+pub fn lost_focus_by_click() -> bool {
+    mouse_down()
+}
+
+/// Is a mouse button pressed right now? (macOS only; elsewhere always true so
+/// normal focus events keep working.)
+pub fn mouse_down() -> bool {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        mac_flags::CGEventSourceButtonState(mac_flags::HID_SYSTEM_STATE, 0)
+            || mac_flags::CGEventSourceButtonState(mac_flags::HID_SYSTEM_STATE, 1)
+    }
+    #[cfg(not(target_os = "macos"))]
+    true
+}
+
+/// Wait until the user has let go of the shortcut's modifier keys. Otherwise the
+/// simulated ⌘C is merged with the held keys (e.g. ⌃⇧⌘C) and apps like Slack ignore it.
+/// Returns how long it waited.
+pub async fn wait_modifiers_released() -> std::time::Duration {
+    let start = std::time::Instant::now();
+    #[cfg(target_os = "macos")]
+    {
+        while start.elapsed() < std::time::Duration::from_millis(1500) {
+            let held = unsafe { mac_flags::CGEventSourceFlagsState(mac_flags::HID_SYSTEM_STATE) }
+                & mac_flags::MODIFIERS;
+            if held == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        }
+        // Small settle time so the key-up reaches the focused app first.
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+    }
+    #[cfg(not(target_os = "macos"))]
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    start.elapsed()
+}
+
 /// Send Cmd/Ctrl+C or Cmd/Ctrl+V. On macOS key events must be posted from
 /// the main thread, so hop there and wait for the result.
 pub async fn send(app: &AppHandle, action: Action) -> Result<(), String> {
