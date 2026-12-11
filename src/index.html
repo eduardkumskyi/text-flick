@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Text Flick Settings</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <img src="logo.png" alt="" width="40" height="40" />
+      <div>
+        <h1>Text Flick</h1>
+        <p>Select text in any app, press a shortcut, get better wording.</p>
+      </div>
+      <span id="status" role="status"></span>
+    </header>
+
+    <h2>AI provider</h2>
+    <div class="group">
+      <label class="grow">
+        <span class="label">Provider</span>
+        <select id="preset"></select>
+      </label>
+      <label class="grow">
+        <span class="label">Base URL</span>
+        <input type="text" id="base-url" spellcheck="false" placeholder="https://…/v1" />
+      </label>
+      <label class="grow">
+        <span class="label">API key<small id="key-state"></small></span>
+        <input type="password" id="api-key" spellcheck="false" autocomplete="off" />
+        <button class="link danger" id="remove-key" type="button" hidden>Remove</button>
+      </label>
+      <label class="grow">
+        <span class="label">Model</span>
+        <input type="text" id="model" list="models" spellcheck="false" />
+        <datalist id="models"></datalist>
+      </label>
+      <div class="grow">
+        <span class="label hint" id="test-result">Works with any OpenAI-compatible API.</span>
+        <button class="btn" id="test">Test</button>
+      </div>
+    </div>
+
+    <h2>Shortcuts</h2>
+    <p class="note">Click a key combo to change it. Click a row to edit what it does.</p>
+    <div class="group" id="modes"></div>
+    <div class="under">
+      <button class="link" id="add-mode">+ Add shortcut</button>
+      <button class="link muted" id="reset-modes">Reset to defaults</button>
+    </div>
+
+    <div id="permissions" hidden>
+      <h2>Permissions</h2>
+      <div class="group">
+        <div class="grow">
+          <span class="label">Accessibility<small>Lets Text Flick press Copy and Paste for you</small></span>
+          <span class="badge" id="ax-state"></span>
+          <button class="btn" id="ax-open" type="button">Open Settings</button>
+        </div>
+      </div>
+    </div>
+
+    <h2>Behavior</h2>
+    <div class="group">
+      <div class="grow">
+        <span class="label">Launch at login</span>
+        <label class="switch"><input type="checkbox" id="autostart" aria-label="Launch at login" /><span></span></label>
+      </div>
+      <div class="grow">
+        <span class="label">Show preview before replacing<small>See the changes and confirm with ↩</small></span>
+        <label class="switch"><input type="checkbox" id="preview" aria-label="Show preview" /><span></span></label>
+      </div>
+      <div class="grow column">
+        <span class="label">Always keep in mind<small>Added to every request</small></span>
+        <textarea id="extra" rows="2" maxlength="2000" placeholder="e.g. Use British English. Don't change: Kubernetes, PostgreSQL."></textarea>
+      </div>
+    </div>
+
+    <h2>About</h2>
+    <div class="group">
+      <div class="grow">
+        <span class="label">Text Flick <span id="version"></span><small id="update-state">Updates are never installed automatically.</small></span>
+        <button class="btn" id="update-check" type="button">Check for Updates</button>
+        <button class="btn primary" id="update-download" type="button" hidden>Download</button>
+      </div>
+      <div class="grow links">
+        <button class="link" data-page="home" type="button">GitHub</button>
+        <button class="link" data-page="issues" type="button">Report a problem</button>
+        <button class="link" data-page="privacy" type="button">Privacy</button>
+        <span class="label"></span>
+        <span class="hint">MIT License</span>
+      </div>
+    </div>
+
+    <p class="footer">
+      Your text goes only to the AI provider above, only when you press a shortcut.
+      Your API key is kept in the system keychain.
+    </p>
+  </main>
+
+  <template id="mode-tpl">
+    <div class="mode">
+      <div class="grow mode-row">
+        <button class="icon-btn" type="button" title="Change icon"></button>
+        <button class="mode-open" type="button"><span class="mode-title"></span><small class="mode-sub"></small></button>
+        <button class="keys-btn" type="button" title="Click, then press the new keys"></button>
+        <span class="chev" aria-hidden="true">›</span>
+      </div>
+      <div class="mode-edit" hidden>
+        <input class="mode-name" type="text" placeholder="Name" />
+        <textarea class="mode-prompt" rows="3" placeholder="What should the AI do with the text?"></textarea>
+        <button class="link danger remove" type="button">Delete shortcut</button>
+      </div>
+    </div>
+  </template>
+
+  <script src="common.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

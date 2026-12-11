@@ -1,0 +1,18 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "popover",
+  "description": "Menu-bar panel: show shortcuts, pause, run a mode, open settings, quit.",
+  "windows": ["popover"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-hide",
+    "core:window:allow-set-size",
+    "allow-get-info",
+    "allow-get-settings",
+    "allow-set-paused",
+    "allow-run-mode-now",
+    "allow-open-settings",
+    "allow-quit-app"
+  ]
+}

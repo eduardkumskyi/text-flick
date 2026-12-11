@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-decide"
+description = "Enables the preview_decide command without any pre-configured scope."
+commands.allow = ["preview_decide"]
+
+[[permission]]
+identifier = "deny-preview-decide"
+description = "Denies the preview_decide command without any pre-configured scope."
+commands.deny = ["preview_decide"]

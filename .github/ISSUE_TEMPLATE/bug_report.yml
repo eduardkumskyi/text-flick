@@ -1,0 +1,50 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting! **Don't paste your API key** or private text here. Security issues: see SECURITY.md."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Select text in …\n2. Press ⌃⇧1\n3. …"
+  - type: input
+    id: version
+    attributes:
+      label: Text Flick version
+      description: Settings → About
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Windows, Linux (X11), Linux (Wayland)]
+    validations:
+      required: true
+  - type: input
+    id: osversion
+    attributes:
+      label: OS version
+      placeholder: "macOS 15.2 / Windows 11 24H2 / Ubuntu 24.04"
+  - type: input
+    id: provider
+    attributes:
+      label: AI provider and model
+      placeholder: "OpenRouter, anthropic/claude-haiku-5.5"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or log
+      description: "Log folder — macOS: ~/Library/Logs/app.textflick · Windows: %LOCALAPPDATA%\\app.textflick\\logs · Linux: ~/.local/share/app.textflick/logs"
+      render: text

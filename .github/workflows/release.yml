@@ -1,0 +1,101 @@
+name: Release
+
+# Builds installers for every platform and attaches them to a draft GitHub Release.
+# Runs on a version tag (git tag v1.2.3 && git push origin v1.2.3) or by hand.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            args: --target aarch64-apple-darwin
+          - os: macos-14
+            args: --target x86_64-apple-darwin
+          - os: windows-latest
+            args: ""
+          - os: ubuntu-22.04
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux system packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libdbus-1-dev pkg-config
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      # Optional: sign + notarize macOS builds. Add these repository secrets to enable
+      # (needs an Apple Developer account): APPLE_CERTIFICATE (base64 .p12),
+      # APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD
+      # (app-specific password), APPLE_TEAM_ID. Without them the build is unsigned.
+      - name: macOS signing (if configured)
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+              echo "$v=${!v}" >> "$GITHUB_ENV"
+            done
+            echo "Signing enabled"
+          else
+            echo "No signing secrets: building unsigned"
+          fi
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
+          releaseName: Text Flick v__VERSION__
+          releaseBody: |
+            ## Download
+
+            | System | File |
+            |---|---|
+            | macOS (Apple Silicon: M1–M4) | `Text.Flick_*_aarch64.dmg` |
+            | macOS (Intel) | `Text.Flick_*_x64.dmg` |
+            | Windows | `Text.Flick_*_x64-setup.exe` |
+            | Linux | `.AppImage`, `.deb` or `.rpm` |
+
+            ## First launch (the app isn't code-signed)
+
+            - **macOS:** open the `.dmg`, drag Text Flick to Applications. The first time, right-click the app → **Open** → **Open**.
+              If macOS says it's "damaged", run `xattr -dr com.apple.quarantine "/Applications/Text Flick.app"` in Terminal.
+              Then allow it in **System Settings → Privacy & Security → Accessibility**.
+            - **Windows:** if SmartScreen appears, click **More info → Run anyway**.
+
+            What's new: see [CHANGELOG.md](https://github.com/eduardkumskyi/text-flick/blob/main/CHANGELOG.md).
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}

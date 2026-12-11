@@ -1,0 +1,19 @@
+{
+  "name": "text-flick",
+  "private": true,
+  "version": "0.2.0",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  },
+  "license": "MIT",
+  "description": "Select text in any app, press a shortcut, get better wording.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eduardkumskyi/text-flick.git"
+  }
+}

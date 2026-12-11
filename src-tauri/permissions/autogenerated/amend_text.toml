@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-amend-text"
+description = "Enables the amend_text command without any pre-configured scope."
+commands.allow = ["amend_text"]
+
+[[permission]]
+identifier = "deny-amend-text"
+description = "Denies the amend_text command without any pre-configured scope."
+commands.deny = ["amend_text"]

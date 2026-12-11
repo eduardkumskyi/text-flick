@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Settings window: read and change settings, test the AI connection.",
+  "windows": ["settings"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-info",
+    "allow-get-settings",
+    "allow-get-default-modes",
+    "allow-save-settings",
+    "allow-clear-api-key",
+    "allow-amend-text",
+    "allow-get-autostart",
+    "allow-set-autostart",
+    "allow-open-accessibility-settings",
+    "allow-check-update",
+    "allow-open-page"
+  ]
+}
