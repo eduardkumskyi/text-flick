@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/eduardkumskyi/text-flick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/eduardkumskyi/text-flick?label=download"></a>
-  <a href="https://github.com/eduardkumskyi/text-flick/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/eduardkumskyi/text-flick/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/eduardkumskyi/text-flick/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/eduardkumskyi/text-flick/actions/workflows/ci.yml/badge.svg?branch=main&event=push"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/github/license/eduardkumskyi/text-flick"></a>
 </p>
