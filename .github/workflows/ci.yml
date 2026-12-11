@@ -62,7 +62,7 @@ jobs:
       - name: Rust dependency vulnerabilities (RustSec)
         working-directory: src-tauri
         run: cargo audit
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
       - name: npm dependency vulnerabilities
